@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Robot System Dashboard</title>
+
+<style>
+body {
+    font-family: Arial;
+    text-align: center;
+    background: #111;
+    color: white;
+}
+
+h1 {
+    margin-top: 20px;
+}
+
+button {
+    display: block;
+    width: 220px;
+    padding: 15px;
+    margin: 15px auto;
+    font-size: 16px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    background: linear-gradient(45deg, #2196f3, #1976d2);
+    color: white;
+    font-weight: bold;
+}
+
+button:hover {
+    transform: scale(1.05);
+}
+
+#backBtn {
+    display: none;
+    background: #f44336;
+}
+
+iframe {
+    width: 95%;
+    height: 85vh;
+    border: none;
+    margin-top: 20px;
+    display: none;
+    background: white;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🤖 Robot Control Dashboard</h1>
+
+<!-- MENU BUTTONS -->
+<div id="menu">
+    <button onclick="openPage('code1.html')">Flow Robot HMI</button>
+    <button onclick="openPage('code2.html')">Pick & Place Robot</button>
+    <button onclick="openPage('code3.html')">Grid Robot System</button>
+</div>
+
+<!-- BACK BUTTON -->
+<button id="backBtn" onclick="closePage()">⬅ Back to Menu</button>
+
+<!-- VIEW -->
+<iframe id="frame"></iframe>
+
+<script>
+
+function openPage(page) {
+    const frame = document.getElementById("frame");
+    const menu = document.getElementById("menu");
+    const backBtn = document.getElementById("backBtn");
+
+    // IMPORTANT: correct relative path
+    frame.src = "./" + page;
+
+    frame.style.display = "block";
+    menu.style.display = "none";
+    backBtn.style.display = "block";
+}
+
+function closePage() {
+    const frame = document.getElementById("frame");
+    const menu = document.getElementById("menu");
+    const backBtn = document.getElementById("backBtn");
+
+    frame.src = "";
+    frame.style.display = "none";
+    menu.style.display = "block";
+    backBtn.style.display = "none";
+}
+
+</script>
+
+</body>
+</html>

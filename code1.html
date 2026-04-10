@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html> 
+<head>
+<title>Robot Flow HMI - Final Working</title>
+
+<style>
+body { display:flex; font-family:sans-serif; margin:0; }
+.panel { padding:15px; width:33%; border-right:1px solid #ccc; }
+button { display:block; margin:5px 0; width:100%; padding:8px; }
+
+.grid { display:grid; grid-template-columns:repeat(5,50px); gap:5px; }
+.cell { width:50px; height:50px; background:#eee; display:flex; align-items:center; justify-content:center; }
+
+.robot { background:red; color:white; }
+.obstacle { background:black; }
+
+#processLog {
+    background:black;
+    color:#0f0;
+    height:150px;
+    overflow:auto;
+    font-size:12px;
+    padding:5px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- CONTROLS -->
+<div class="panel">
+<h3>Controls</h3>
+
+<button onclick="addStart()">START</button>
+
+<input type="number" id="distance" value="1">
+<button onclick="addMove()">Move</button>
+<button onclick="addStep('back')">Backward</button>
+<button onclick="addStep('jump')">Jump</button>
+
+<button onclick="addStep('left')">Left</button>
+<button onclick="addStep('right')">Right</button>
+
+<button onclick="addStep('stop')">Stop</button>
+
+<hr>
+
+X:<input type="number" id="tx" value="0">
+Y:<input type="number" id="ty" value="0">
+<button onclick="addGoto()">Go To</button>
+
+<hr>
+
+<button onclick="addLoopStart()">Loop Start</button>
+<button onclick="addLoopEnd()">Loop End</button>
+
+<hr>
+
+<button onclick="clearFlow()">Clear</button>
+<button onclick="resetRobot()">Reset</button>
+
+</div>
+
+<!-- FLOW -->
+<div class="panel">
+<h3>Flow</h3>
+<div id="flowList"></div>
+<button onclick="runFlow()">▶ RUN</button>
+</div>
+
+<!-- SIMULATION -->
+<div class="panel">
+<h3>Simulation</h3>
+<div id="grid" class="grid"></div>
+
+<p>Status: <span id="status">Idle</span></p>
+<p>Pos: <span id="pos"></span></p>
+<p>Dir: <span id="dir"></span></p>
+
+<h3>Processing</h3>
+<div id="processLog"></div>
+
+</div>
+
+<script>
+
+// DATA
+let flow=[];
+let robot={x:0,y:0,dir:'right'};
+let obstacle={x:2,y:2};
+
+// GRID
+function createGrid(){
+let g=document.getElementById("grid");
+for(let i=0;i<25;i++){
+let d=document.createElement("div");
+d.className="cell";
+g.appendChild(d);
+}
+}
+
+// RENDER
+function render(){
+let c=document.querySelectorAll(".cell");
+c.forEach(e=>{e.className="cell";e.innerHTML=""});
+
+let i=robot.y*5+robot.x;
+let arrow={right:"→",left:"←",up:"↑",down:"↓"}[robot.dir];
+
+c[i].classList.add("robot");
+c[i].innerHTML=arrow;
+
+c[obstacle.y*5+obstacle.x].classList.add("obstacle");
+
+pos.innerText=`(${robot.x},${robot.y})`;
+dir.innerText=robot.dir;
+}
+
+// FLOW UI
+function updateFlowUI(active=-1){
+flowList.innerHTML=flow.map((s,i)=>{
+let t="";
+if(typeof s==="object"){
+if(s.type==="move") t=`Move(${s.value})`;
+if(s.type==="goto") t=`GoTo(${s.x},${s.y})`;
+if(s.type==="loop_start") t=`LOOP(${s.count})`;
+}else{
+if(s==="start") t="START";
+else if(s==="loop_end") t="ENDLOOP";
+else t=s.toUpperCase();
+}
+return `<span style="background:${i===active?'yellow':''}">${t}</span>`;
+}).join(" → ");
+}
+
+// ADD
+function addStart(){flow.push("start");updateFlowUI();}
+function addMove(){
+flow.push({type:'move',value:parseInt(distance.value)});
+updateFlowUI();
+}
+function addStep(s){flow.push(s);updateFlowUI();}
+function addGoto(){
+flow.push({type:'goto',x:parseInt(tx.value),y:parseInt(ty.value)});
+updateFlowUI();
+}
+function addLoopStart(){
+let count=parseInt(prompt("Loop count:"));
+if(!count || count<=0){ alert("Invalid loop count"); return; }
+flow.push({type:"loop_start",count:count});
+updateFlowUI();
+}
+function addLoopEnd(){flow.push("loop_end");updateFlowUI();}
+function clearFlow(){flow=[];updateFlowUI();}
+function resetRobot(){robot={x:0,y:0,dir:'right'};render();}
+
+// LOG
+function log(m){
+processLog.innerHTML+=m+"<br>";
+processLog.scrollTop=processLog.scrollHeight;
+}
+
+// RUN ENGINE (FINAL FIXED LOOP)
+async function runFlow(){
+
+if(flow.length===0){ alert("Empty Flow"); return; }
+if(flow[0]!=="start"){ alert("Flow must start with START"); return; }
+
+// LOOP VALIDATION
+let balance=0;
+for(let s of flow){
+if(typeof s==="object" && s.type==="loop_start") balance++;
+if(s==="loop_end") balance--;
+}
+if(balance!==0){ alert("Loop mismatch"); return; }
+
+status.innerText="Running";
+processLog.innerHTML="";
+log("=== START ===");
+
+try{
+let i=0;
+let stack=[];
+
+while(i<flow.length){
+
+let s=flow[i];
+updateFlowUI(i);
+
+await new Promise(r=>setTimeout(r,500));
+
+// START
+if(s==="start"){ log("▶ START"); }
+
+// LOOP START
+else if(typeof s==="object" && s.type==="loop_start"){
+stack.push({start:i, remaining:s.count});
+log("🔁 LOOP START x"+s.count);
+}
+
+// LOOP END (FIXED)
+else if(s==="loop_end"){
+let top=stack[stack.length-1];
+top.remaining--;
+
+if(top.remaining>0){
+log("🔁 LOOP REPEAT ("+top.remaining+" left)");
+i = top.start;   // 🔥 CORRECT FIX
+await new Promise(r=>setTimeout(r,400));
+}else{
+stack.pop();
+log("✅ LOOP END");
+}
+}
+
+// MOVE
+else if(typeof s==="object" && s.type==="move"){
+for(let j=0;j<s.value;j++){
+move(); render();
+log("➡ MOVE");
+await new Promise(r=>setTimeout(r,300));
+}
+}
+
+// ACTIONS
+else if(s==="back"){moveBack(); render(); log("⬅ BACK");}
+else if(s==="jump"){move();move(); render(); log("⏫ JUMP");}
+else if(s==="left"){turnLeft(); render(); log("↺ LEFT");}
+else if(s==="right"){turnRight(); render(); log("↻ RIGHT");}
+else if(s==="stop"){log("⛔ STOP"); break;}
+
+// GOTO
+else if(typeof s==="object" && s.type==="goto"){
+log("📍 GOTO ("+s.x+","+s.y+")");
+while(robot.x!==s.x || robot.y!==s.y){
+if(robot.x<s.x) robot.dir="right";
+else if(robot.x>s.x) robot.dir="left";
+else if(robot.y<s.y) robot.dir="down";
+else if(robot.y>s.y) robot.dir="up";
+move(); render();
+await new Promise(r=>setTimeout(r,300));
+}
+}
+
+i++;
+}
+
+log("=== DONE ===");
+status.innerText="✅ Completed";
+
+}catch{
+log("❌ ERROR (Collision/Out)");
+status.innerText="❌ Error";
+}
+}
+
+// MOVEMENT
+function move(){
+let nx=robot.x,ny=robot.y;
+if(robot.dir==="right") nx++;
+if(robot.dir==="left") nx--;
+if(robot.dir==="up") ny--;
+if(robot.dir==="down") ny++;
+if(nx<0||nx>4||ny<0||ny>4) throw Error();
+if(nx===obstacle.x && ny===obstacle.y) throw Error();
+robot.x=nx; robot.y=ny;
+}
+
+function moveBack(){
+let nx=robot.x,ny=robot.y;
+if(robot.dir==="right") nx--;
+if(robot.dir==="left") nx++;
+if(robot.dir==="up") ny++;
+if(robot.dir==="down") ny--;
+if(nx<0||nx>4||ny<0||ny>4) throw Error();
+if(nx===obstacle.x && ny===obstacle.y) throw Error();
+robot.x=nx; robot.y=ny;
+}
+
+function turnLeft(){
+robot.dir={up:"left",left:"down",down:"right",right:"up"}[robot.dir];
+}
+
+function turnRight(){
+robot.dir={up:"right",right:"down",down:"left",left:"up"}[robot.dir];
+}
+
+// INIT
+createGrid();
+render();
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Robot Flow Builder</title>
+
+<style>
+body {
+    font-family: 'Segoe UI', sans-serif;
+    display: flex;
+    height: 100vh;
+    margin: 0;
+    background: linear-gradient(to right, #3296d0,#fce4ec);
+}
+
+.panel {
+    padding: 15px;
+    border-right: 2px solid #ddd;
+    background: white;
+}
+
+#blocks { width: 20%; }
+#flow { width: 40%; }
+#simulation { width: 40%; }
+
+
+button {
+    display: block;
+    margin: 8px 0;
+    padding: 10px;
+    width: 100%;
+    border-radius: 8px;
+    border: none;
+    background: linear-gradient(45deg, #2196f3, #1976d2);
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+button:hover {
+    transform: scale(1.05);
+    background: linear-gradient(45deg, #1976d2, #0d47a1);
+}
+
+
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(5, 55px);
+    gap: 6px;
+    justify-content: center;
+}
+
+.cell {
+    width: 55px;
+    height: 55px;
+    background: #eee;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 22px;
+}
+
+.robot { background: red; color: white; }
+.obstacle { background: black; }
+.box { background: gold; }
+
+#flowList {
+    min-height: 200px;
+    border: 2px dashed #aaa;
+    padding: 10px;
+}
+
+#status {
+    margin-top: 10px;
+    padding: 8px;
+    background: #e0f7fa;
+}
+</style>
+</head>
+
+<body>
+
+<div class="panel" id="blocks">
+<h3>Blocks</h3>
+
+Distance:
+<input type="number" id="distance" value="1" min="1" max="5">
+
+<button onclick="addMove()">Move</button>
+<button onclick="addStep('left')">Turn Left</button>
+<button onclick="addStep('right')">Turn Right</button>
+<button onclick="clearFlow()">Clear</button>
+
+<button onclick="setDirection('up')">↑</button>
+<button onclick="setDirection('down')">↓</button>
+<button onclick="setDirection('left')">←</button>
+<button onclick="setDirection('right')">→</button>
+
+<button onclick="pickObject()">Pick 📦</button>
+<button onclick="placeObject()">Place 📦</button>
+
+</div>
+
+<div class="panel" id="flow">
+<h3>Flow</h3>
+<div id="flowList"></div>
+<button onclick="runFlow()">▶ Run</button>
+</div>
+
+<div class="panel" id="simulation">
+<h3>Simulation</h3>
+<div id="grid" class="grid"></div>
+<div id="status">Idle</div>
+</div>
+
+<script>
+
+let flow = [];
+let robot = { x: 0, y: 0, dir: 'up' };
+let obstacle = { x: 2, y: 2 };
+
+let objectBox = { x: 4, y: 4 };
+let carrying = false;
+
+// GRID
+function createGrid() {
+    let grid = document.getElementById("grid");
+    grid.innerHTML = "";
+
+    for (let i = 0; i < 25; i++) {
+        let cell = document.createElement("div");
+        cell.classList.add("cell");
+        grid.appendChild(cell);
+    }
+}
+
+// RENDER
+function render() {
+    let cells = document.querySelectorAll(".cell");
+
+    cells.forEach(c => {
+        c.className = "cell";
+        c.innerHTML = "";
+    });
+
+    let robotIndex = robot.y * 5 + robot.x;
+    let arrow = {
+        up: "↑",
+        down: "↓",
+        left: "←",
+        right: "→"
+    };
+
+    cells[robotIndex].classList.add("robot");
+    cells[robotIndex].innerHTML = carrying ? arrow[robot.dir] + "📦" : arrow[robot.dir];
+
+    let obsIndex = obstacle.y * 5 + obstacle.x;
+    cells[obsIndex].classList.add("obstacle");
+
+    if (!carrying) {
+        let boxIndex = objectBox.y * 5 + objectBox.x;
+        cells[boxIndex].classList.add("box");
+        cells[boxIndex].innerHTML = "📦";
+    }
+}
+
+// FLOW UI
+function updateFlowUI() {
+    let list = document.getElementById("flowList");
+
+    list.innerHTML = flow.map(step => {
+        if (typeof step === "object") {
+            if (step.type === "move") return `Move(${step.value})`;
+            if (step.type === "direction") return `Face(${step.value})`;
+        }
+        return step;
+    }).join(" → ");
+}
+
+// ADD FUNCTIONS
+function addMove() {
+    let dist = parseInt(document.getElementById("distance").value);
+
+    let step = { type: 'move', value: dist };
+    flow.push(step);
+    updateFlowUI();
+    executeStep(step);
+}
+
+function addStep(step) {
+    flow.push(step);
+    updateFlowUI();
+    executeStep(step);
+}
+
+function setDirection(dir) {
+    let step = { type: 'direction', value: dir };
+    flow.push(step);
+    updateFlowUI();
+    executeStep(step);
+}
+
+// EXECUTE
+function executeStep(step) {
+
+    document.getElementById("status").innerText = "Executing...";
+
+    if (typeof step === "object" && step.type === 'move') {
+
+        let i = 0;
+        let interval = setInterval(() => {
+            try {
+                if (i >= step.value) {
+                    clearInterval(interval);
+                    document.getElementById("status").innerText = "Executed";
+                    return;
+                }
+
+                move();
+                render();
+                i++;
+
+            } catch (e) {
+                clearInterval(interval);
+                document.getElementById("status").innerText = "Collision!";
+            }
+        }, 300);
+    }
+
+    else if (step === 'left') {
+        turnLeft();
+        render();
+        document.getElementById("status").innerText = "Executed";
+    }
+
+    else if (step === 'right') {
+        turnRight();
+        render();
+        document.getElementById("status").innerText = "Executed";
+    }
+
+    else if (step.type === 'direction') {
+        robot.dir = step.value;
+        render();
+        document.getElementById("status").innerText = "Executed";
+    }
+}
+
+// MOVE
+function move() {
+    let nx = robot.x;
+    let ny = robot.y;
+
+    if (robot.dir === 'right') nx++;
+    if (robot.dir === 'left') nx--;
+    if (robot.dir === 'up') ny--;
+    if (robot.dir === 'down') ny++;
+
+    if (nx < 0 || nx > 4 || ny < 0 || ny > 4) return;
+
+    if (nx === obstacle.x && ny === obstacle.y) {
+        throw new Error("collision");
+    }
+
+    robot.x = nx;
+    robot.y = ny;
+
+    if (carrying) {
+        objectBox.x = robot.x;
+        objectBox.y = robot.y;
+    }
+}
+
+// TURN
+function turnLeft() {
+    let map = { up: 'left', left: 'down', down: 'right', right: 'up' };
+    robot.dir = map[robot.dir];
+}
+
+function turnRight() {
+    let map = { up: 'right', right: 'down', down: 'left', left: 'up' };
+    robot.dir = map[robot.dir];
+}
+
+// PICK
+function pickObject() {
+    if (robot.x === objectBox.x && robot.y === objectBox.y) {
+        carrying = true;
+        document.getElementById("status").innerText = "Picked!";
+    } else {
+        document.getElementById("status").innerText = "Go to box!";
+    }
+    render();
+}
+
+// PLACE
+function placeObject() {
+    if (carrying) {
+        carrying = false;
+        objectBox.x = robot.x;
+        objectBox.y = robot.y;
+        document.getElementById("status").innerText = "Placed!";
+    }
+    render();
+}
+
+// CLEAR
+function clearFlow() {
+    flow = [];
+    updateFlowUI();
+}
+
+// RUN
+async function runFlow() {
+    for (let step of flow) {
+        await new Promise(r => setTimeout(r, 500));
+        executeStep(step);
+    }
+}
+
+// INIT
+createGrid();
+render();
+
+</script>
+
+</body>
+</html>

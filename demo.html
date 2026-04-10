@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Robot Pathfinding Grid (Graph Model)</title>
+
+<style>
+body {
+    font-family: Arial;
+    text-align: center;
+    background: #0f172a;
+    color: white;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(6, 60px);
+    gap: 5px;
+    justify-content: center;
+    margin-top: 20px;
+}
+
+.cell {
+    width: 60px;
+    height: 60px;
+    background: #1e293b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+}
+
+.robot { background: red; }
+.obstacle { background: black; }
+.target { background: green; }
+.path { background: #2563eb; }
+
+button {
+    padding: 10px;
+    margin: 10px;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h2>🤖 AI Robot Pathfinding (Graph Model)</h2>
+
+<button onclick="run()">Find Best Path</button>
+<button onclick="reset()">Reset</button>
+
+<div id="grid" class="grid"></div>
+
+<script>
+
+const N = 6;
+
+let robot = {x:0,y:0};
+let target = {x:5,y:5};
+
+// 🔥 Obstacles (you can change these)
+let obstacles = [
+    {x:1,y:1},
+    {x:1,y:2},
+    {x:2,y:2},
+    {x:3,y:3},
+    {x:4,y:2}
+];
+
+function createGrid(){
+    let g = document.getElementById("grid");
+    g.innerHTML = "";
+
+    for(let i=0;i<N*N;i++){
+        let d = document.createElement("div");
+        d.className = "cell";
+        g.appendChild(d);
+    }
+}
+
+function render(path=[]){
+    let cells = document.querySelectorAll(".cell");
+
+    cells.forEach(c=>{
+        c.className = "cell";
+        c.innerHTML = "";
+    });
+
+    // obstacles
+    for(let o of obstacles){
+        let i = o.y*N + o.x;
+        cells[i].classList.add("obstacle");
+    }
+
+    // path
+    for(let p of path){
+        let i = p.y*N + p.x;
+        cells[i].classList.add("path");
+    }
+
+    // target
+    let t = target.y*N + target.x;
+    cells[t].classList.add("target");
+    cells[t].innerHTML = "🎯";
+
+    // robot
+    let r = robot.y*N + robot.x;
+    cells[r].classList.add("robot");
+    cells[r].innerHTML = "🤖";
+}
+
+// BFS PATHFINDING (SHORTEST PATH)
+function bfs(){
+    let queue = [];
+    let visited = new Set();
+    let parent = {};
+
+    function key(x,y){ return x + "," + y; }
+
+    queue.push(robot);
+    visited.add(key(robot.x, robot.y));
+
+    let dirs = [
+        [1,0],[-1,0],[0,1],[0,-1]
+    ];
+
+    while(queue.length > 0){
+        let cur = queue.shift();
+
+        if(cur.x === target.x && cur.y === target.y){
+            break;
+        }
+
+        for(let d of dirs){
+            let nx = cur.x + d[0];
+            let ny = cur.y + d[1];
+
+            if(nx<0 || ny<0 || nx>=N || ny>=N) continue;
+
+            if(obstacles.some(o => o.x===nx && o.y===ny)) continue;
+
+            let k = key(nx,ny);
+
+            if(!visited.has(k)){
+                visited.add(k);
+                queue.push({x:nx,y:ny});
+                parent[k] = cur;
+            }
+        }
+    }
+
+    // rebuild path
+    let path = [];
+    let cur = target;
+
+    while(cur.x !== robot.x || cur.y !== robot.y){
+        path.push(cur);
+        let k = cur.x + "," + cur.y;
+        cur = parent[k];
+        if(!cur) return [];
+    }
+
+    return path.reverse();
+}
+
+// RUN PATH
+async function run(){
+
+    let path = bfs();
+
+    if(path.length === 0){
+        alert("No Path Found!");
+        return;
+    }
+
+    for(let p of path){
+        robot.x = p.x;
+        robot.y = p.y;
+
+        render(path);
+        await new Promise(r=>setTimeout(r,300));
+    }
+
+    alert("🎉 Target Reached via Shortest Path!");
+}
+
+function reset(){
+    robot = {x:0,y:0};
+    render([]);
+}
+
+createGrid();
+render([]);
+
+</script>
+
+</body>
+</html>
